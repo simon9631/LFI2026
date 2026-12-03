@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -67,11 +68,10 @@ struct Matrix {
     return *this;
   }
 
-  template <std::size_t K>
-  Matrix<T, R, K>& operator*=(const Matrix<T, C, K>& other) {
-    Matrix<T, R, K> result{};
+  Matrix& operator*=(const Matrix<T, C, C>& other) {
+    Matrix result{};
     for (std::size_t i = 0; i < R; ++i) {
-      for (std::size_t j = 0; j < K; ++j) {
+      for (std::size_t j = 0; j < C; ++j) {
         for (std::size_t k = 0; k < C; ++k) {
           result.data[i][j] += data[i][k] * other.data[k][j];
         }
@@ -142,8 +142,9 @@ template <typename T, std::size_t R, std::size_t C>
 bool operator==(const Matrix<T, R, C>& lhs, const Matrix<T, R, C>& rhs) {
   for (std::size_t i = 0; i < R; ++i) {
     for (std::size_t j = 0; j < C; ++j) {
-      if (!(lhs(i, j) == rhs(i, j)))
+      if (!(lhs(i, j) == rhs(i, j))) {
         return false;
+      }
     }
   }
   return true;
@@ -170,11 +171,11 @@ std::ostream& operator<<(std::ostream& os, const Matrix<T, R, C>& mat) {
   for (std::size_t i = 0; i < R; ++i) {
     for (std::size_t j = 0; j < C; ++j) {
       os << mat(i, j);
-      if (j + 1 < C)
+      if (j + 1 < C) {
         os << ' ';
+      }
     }
-    if (i + 1 < R)
-      os << '\n';
+    os << '\n';
   }
   return os;
 }
@@ -208,28 +209,32 @@ T Trace(const Matrix<T, N, N>& mat) {
   return sum;
 }
 
-template <typename T>
-T Determinant(const Matrix<T, 1, 1>& mat) {
-  return mat(0, 0);
-}
-
 template <typename T, std::size_t N>
 T Determinant(const Matrix<T, N, N>& mat) {
-  T det = 0;
-  for (std::size_t j = 0; j < N; ++j) {
-    Matrix<T, N - 1, N - 1> minor{};
-    for (std::size_t r = 1; r < N; ++r) {
-      std::size_t minor_c = 0;
-      for (std::size_t c = 0; c < N; ++c) {
-        if (c == j)
-          continue;
-        minor(r - 1, minor_c++) = mat(r, c);
+  if constexpr (N == 1) {
+    return mat(0, 0);
+  } else {
+    T det = 0;
+    for (std::size_t j = 0; j < N; ++j) {
+      Matrix<T, N - 1, N - 1> minor{};
+      for (std::size_t r = 1; r < N; ++r) {
+        std::size_t minor_c = 0;
+        for (std::size_t c = 0; c < N; ++c) {
+          if (c == j) {
+            continue;
+          }
+          minor(r - 1, minor_c++) = mat(r, c);
+        }
+      }
+      T term = mat(0, j) * Determinant(minor);
+      if (j % 2 == 0) {
+        det += term;
+      } else {
+        det -= term;
       }
     }
-    T sign = (j % 2 == 0) ? 1 : -1;
-    det += sign * mat(0, j) * Determinant(minor);
+    return det;
   }
-  return det;
 }
 
 template <typename T, std::size_t N>
@@ -240,23 +245,32 @@ Matrix<T, N, N> GetInversed(const Matrix<T, N, N>& mat) {
   }
 
   Matrix<T, N, N> result{};
-  for (std::size_t i = 0; i < N; ++i) {
-    for (std::size_t j = 0; j < N; ++j) {
-      Matrix<T, N - 1, N - 1> minor{};
-      std::size_t mr = 0;
-      for (std::size_t r = 0; r < N; ++r) {
-        if (r == i)
-          continue;
-        std::size_t mc = 0;
-        for (std::size_t c = 0; c < N; ++c) {
-          if (c == j)
+  if constexpr (N == 1) {
+    result(0, 0) = T(1) / mat(0, 0);
+  } else {
+    for (std::size_t i = 0; i < N; ++i) {
+      for (std::size_t j = 0; j < N; ++j) {
+        Matrix<T, N - 1, N - 1> minor{};
+        std::size_t mr = 0;
+        for (std::size_t r = 0; r < N; ++r) {
+          if (r == i) {
             continue;
-          minor(mr, mc++) = mat(r, c);
+          }
+          std::size_t mc = 0;
+          for (std::size_t c = 0; c < N; ++c) {
+            if (c == j) {
+              continue;
+            }
+            minor(mr, mc++) = mat(r, c);
+          }
+          ++mr;
         }
-        ++mr;
+        T cofactor = Determinant(minor);
+        if ((i + j) % 2 != 0) {
+          cofactor = T(0) - cofactor;
+        }
+        result(j, i) = cofactor / det;
       }
-      T sign = ((i + j) % 2 == 0) ? 1 : -1;
-      result(j, i) = sign * Determinant(minor) / det;
     }
   }
   return result;
